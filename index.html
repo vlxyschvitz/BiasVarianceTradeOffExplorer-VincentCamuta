@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bias–Variance Tradeoff Explorer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --bg:     #0d0d0d;
+    --bg2:    #161616;
+    --bg3:    #1f1f1f;
+    --fg:     #f0f0f0;
+    --muted:  #888;
+    --border: #2a2a2a;
+    --blue:   #378ADD;
+    --red:    #D85A30;
+    --green:  #39FF14;
+    --violet: #534AB7;
+    --gray:   #888780;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: 'Courier New', monospace;
+    padding: 24px 20px;
+    min-height: 100vh;
+  }
+
+  /* ── Header ── */
+  .hdr { margin-bottom: 20px; }
+  .hdr h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
+  .hdr p  { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  /* ── Controls ── */
+  .ctrl-box {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 18px 20px 14px;
+    margin-bottom: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .ctrl-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .ctrl-label {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    width: 220px;
+    flex-shrink: 0;
+  }
+  input[type=range] {
+    flex: 1;
+    max-width: 320px;
+    height: 4px;
+    -webkit-appearance: none;
+    appearance: none;
+    background: var(--border);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--blue);
+    cursor: pointer;
+  }
+  .ctrl-val {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--fg);
+    width: 42px;
+    text-align: right;
+    flex-shrink: 0;
+  }
+
+  /* Checkbox row */
+  .check-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .check-row input[type=checkbox] {
+    width: 16px; height: 16px;
+    accent-color: var(--blue);
+    cursor: pointer;
+  }
+  .check-row span {
+    font-size: 12px;
+    color: var(--fg);
+  }
+
+  /* ── Suptitle ── */
+  .suptitle {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--fg);
+    text-align: center;
+    margin-bottom: 14px;
+    letter-spacing: 0.02em;
+  }
+
+  /* ── Panels ── */
+  .panels {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+  .panel {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px;
+  }
+  .panel-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    margin-bottom: 10px;
+    text-align: center;
+  }
+  .chart-wrap {
+    position: relative;
+    width: 100%;
+    height: 240px;
+  }
+  canvas.fit-canvas {
+    width: 100%;
+    height: 240px;
+    display: block;
+  }
+
+  /* legend */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 8px;
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .leg { display: flex; align-items: center; gap: 4px; }
+  .leg-dot  { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .leg-tri  { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 9px solid var(--red); flex-shrink: 0; }
+  .leg-line { width: 18px; height: 2px; flex-shrink: 0; border-radius: 1px; }
+
+  /* ── Diagnosis ── */
+  .diagnosis {
+    text-align: center;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 10px 16px;
+    border-radius: 6px;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    letter-spacing: 0.02em;
+    min-height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+</style>
+</head>
+<body>
+
+<div class="hdr">
+  <h1>Bias–Variance Tradeoff Explorer</h1>
+  <p>Drag the sliders to see how model complexity drives bias and variance.</p>
+</div>
+
+<!-- Controls -->
+<div class="ctrl-box">
+  <div class="ctrl-row">
+    <div class="ctrl-label">Model complexity (degree)</div>
+    <input type="range" id="sDegree" min="1" max="15" value="1" step="1">
+    <span class="ctrl-val" id="vDegree">1</span>
+  </div>
+  <div class="ctrl-row">
+    <div class="ctrl-label">Noise level</div>
+    <input type="range" id="sNoise" min="5" max="100" value="30" step="5">
+    <span class="ctrl-val" id="vNoise">0.30</span>
+  </div>
+  <div class="ctrl-row">
+    <div class="ctrl-label">Training samples</div>
+    <input type="range" id="sSamples" min="10" max="150" value="30" step="5">
+    <span class="ctrl-val" id="vSamples">30</span>
+  </div>
+  <div class="check-row">
+    <input type="checkbox" id="cbRidge">
+    <span>Apply Ridge regularization (L2) — α = 10.0</span>
+  </div>
+</div>
+
+<!-- Suptitle -->
+<div class="suptitle" id="suptitle">Bias–Variance Tradeoff  |  Polynomial degree 1</div>
+
+<!-- Three panels -->
+<div class="panels">
+  <!-- Panel 1: Model fit -->
+  <div class="panel">
+    <div class="panel-title">Model fit</div>
+    <canvas id="fitCanvas" class="fit-canvas" role="img" aria-label="Scatter plot showing training and test data points with the true function and the model fit line"></canvas>
+    <div class="legend">
+      <span class="leg"><span class="leg-dot" style="background:#378ADD"></span>Train</span>
+      <span class="leg"><span class="leg-tri"></span>Test</span>
+      <span class="leg"><span class="leg-line" style="background:#39FF14"></span>True fn</span>
+      <span class="leg"><span class="leg-line" style="background:#534AB7"></span>Model fit</span>
+    </div>
+  </div>
+
+  <!-- Panel 2: Error bars -->
+  <div class="panel">
+    <div class="panel-title">Error comparison</div>
+    <div class="chart-wrap">
+      <canvas id="cError" role="img" aria-label="Bar chart comparing Train MSE (bias proxy) and Test MSE (total error) with noise floor dashed line"></canvas>
+    </div>
+  </div>
+
+  <!-- Panel 3: Pie -->
+  <div class="panel">
+    <div class="panel-title">Error decomposition</div>
+    <div class="chart-wrap">
+      <canvas id="cPie" role="img" aria-label="Pie chart showing proportions of Bias squared, Variance, and Noise in total error"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- Diagnosis -->
+<div class="diagnosis" id="diagBanner">—</div>
+
+<script>
+// ── Seeded RNG (matches numpy seed=42 behaviour closely) ─────────
+class RNG {
+  constructor(seed) { this.s = seed >>> 0; }
+  next() {
+    // LCG
+    this.s = (Math.imul(1664525, this.s) + 1013904223) >>> 0;
+    return this.s / 4294967296;
+  }
+  randn() {
+    let u=0,v=0;
+    while(!u) u=this.next();
+    while(!v) v=this.next();
+    return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);
+  }
+}
+
+function trueFunc(x) { return Math.sin(2 * Math.PI * x); }
+function linspace(a,b,n){ return Array.from({length:n},(_,i)=>a+(b-a)*i/(n-1)); }
+function polyFeat(x,d){ const f=[1]; for(let i=1;i<=d;i++) f.push(Math.pow(x,i)); return f; }
+function mse(y,yh){ return y.reduce((s,v,i)=>s+(v-yh[i])**2,0)/y.length; }
+
+// ── Least-squares / Ridge via normal equations ───────────────────
+function ridgeFit(Xmat, y, alpha) {
+  const n=Xmat.length, p=Xmat[0].length;
+  // XtX + αI
+  const XtX = Array.from({length:p},(_,i)=>Array.from({length:p},(_,j)=>{
+    let s=0; for(let k=0;k<n;k++) s+=Xmat[k][i]*Xmat[k][j]; return s+(i===j?alpha:0);
+  }));
+  const Xty = Array.from({length:p},(_,i)=>{ let s=0; for(let k=0;k<n;k++) s+=Xmat[k][i]*y[k]; return s; });
+  // Gauss-Jordan
+  const A = XtX.map((r,i)=>[...r, Xty[i]]);
+  for(let col=0;col<p;col++){
+    let mx=col;
+    for(let r=col+1;r<p;r++) if(Math.abs(A[r][col])>Math.abs(A[mx][col])) mx=r;
+    [A[col],A[mx]]=[A[mx],A[col]];
+    const pv=A[col][col]; if(Math.abs(pv)<1e-12) continue;
+    for(let j=col;j<=p;j++) A[col][j]/=pv;
+    for(let r=0;r<p;r++){
+      if(r===col) continue;
+      const f=A[r][col];
+      for(let j=col;j<=p;j++) A[r][j]-=f*A[col][j];
+    }
+  }
+  return A.map(r=>r[p]);
+}
+
+function predict(coeffs, xs, degree){
+  return xs.map(x=>{ const f=polyFeat(x,degree); return coeffs.reduce((s,c,i)=>s+c*f[i],0); });
+}
+
+function generateData(n, noise, seed=42){
+  const rng=new RNG(seed);
+  const X=Array.from({length:n},()=>rng.next()).sort((a,b)=>a-b);
+  const y=X.map(x=>trueFunc(x)+rng.randn()*noise);
+  return {X,y};
+}
+
+function trainTestSplit(X,y,ratio=0.3,seed=0){
+  const rng=new RNG(seed*997+3);
+  const n=X.length, idx=Array.from({length:n},(_,i)=>i);
+  for(let i=n-1;i>0;i--){ const j=Math.floor(rng.next()*(i+1)); [idx[i],idx[j]]=[idx[j],idx[i]]; }
+  const nTe=Math.floor(n*ratio), teSet=new Set(idx.slice(0,nTe));
+  const Xtr=[],ytr=[],Xte=[],yte=[];
+  X.forEach((v,i)=>{ if(teSet.has(i)){Xte.push(v);yte.push(y[i]);}else{Xtr.push(v);ytr.push(y[i]);} });
+  return {Xtr,ytr,Xte,yte};
+}
+
+// ── Chart instances ──────────────────────────────────────────────
+let charts={};
+function mkChart(id,type,data,options){
+  if(charts[id]) charts[id].destroy();
+  charts[id]=new Chart(document.getElementById(id).getContext('2d'),{type,data,options});
+}
+
+const BASE_OPTS = {
+  responsive:true, maintainAspectRatio:false, animation:{duration:200},
+  plugins:{legend:{display:false}},
+  scales:{
+    x:{grid:{color:'#1f1f1f'}, ticks:{color:'#666',font:{size:9}}},
+    y:{grid:{color:'#1f1f1f'}, ticks:{color:'#666',font:{size:9}}}
+  }
+};
+
+// ── Fit scatter (raw canvas) ─────────────────────────────────────
+function drawFit(Xtr,ytr,Xte,yte,coeffs,degree){
+  const cv=document.getElementById('fitCanvas');
+  cv.width=cv.offsetWidth||380; cv.height=cv.offsetHeight||240;
+  const ctx=cv.getContext('2d'), W=cv.width, H=cv.height;
+  const P={t:12,r:10,b:28,l:36}, pw=W-P.l-P.r, ph=H-P.t-P.b;
+
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle='#161616'; ctx.fillRect(0,0,W,H);
+
+  const xMn=0,xMx=1,yMn=-2,yMx=2;
+  const px=x=>P.l+(x-xMn)/(xMx-xMn)*pw;
+  const py=y=>P.t+(1-(y-yMn)/(yMx-yMn))*ph;
+
+  // grid
+  ctx.strokeStyle='#1f1f1f'; ctx.lineWidth=0.5;
+  for(let i=0;i<=4;i++){
+    ctx.beginPath(); ctx.moveTo(P.l+i*pw/4,P.t); ctx.lineTo(P.l+i*pw/4,P.t+ph); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(P.l,P.t+i*ph/4); ctx.lineTo(P.l+pw,P.t+i*ph/4); ctx.stroke();
+  }
+  // axis tick labels
+  ctx.fillStyle='#666'; ctx.font='9px monospace'; ctx.textAlign='center';
+  [0,0.25,0.5,0.75,1].forEach(v=>ctx.fillText(v.toFixed(2),px(v),P.t+ph+12));
+  ctx.textAlign='right';
+  [-2,-1,0,1,2].forEach(v=>ctx.fillText(v,P.l-3,py(v)+3));
+  ctx.textAlign='center';
+  ctx.fillText('x',W/2,H-1);
+  ctx.save(); ctx.translate(10,H/2); ctx.rotate(-Math.PI/2); ctx.fillText('y',0,0); ctx.restore();
+
+  const xp=linspace(0,1,300);
+
+  // true function — neon green, lw=1.5, alpha=0.4
+  ctx.strokeStyle='rgba(57,255,20,0.4)'; ctx.lineWidth=1.5; ctx.setLineDash([]);
+  ctx.beginPath();
+  xp.forEach((x,i)=>{ i===0?ctx.moveTo(px(x),py(trueFunc(x))):ctx.lineTo(px(x),py(trueFunc(x))); });
+  ctx.stroke();
+
+  // model fit — violet, lw=2
+  const yf=predict(coeffs,xp,degree);
+  ctx.strokeStyle='#534AB7'; ctx.lineWidth=2;
+  ctx.beginPath();
+  xp.forEach((x,i)=>{ i===0?ctx.moveTo(px(x),py(yf[i])):ctx.lineTo(px(x),py(yf[i])); });
+  ctx.stroke();
+
+  // train dots — blue
+  ctx.fillStyle='rgba(55,138,221,0.85)';
+  Xtr.forEach((x,i)=>{ ctx.beginPath(); ctx.arc(px(x),py(ytr[i]),3.5,0,2*Math.PI); ctx.fill(); });
+
+  // test triangles — red
+  ctx.fillStyle='rgba(216,90,48,0.85)';
+  Xte.forEach((x,i)=>{
+    const cx=px(x),cy=py(yte[i]),s=4.5;
+    ctx.beginPath(); ctx.moveTo(cx,cy-s); ctx.lineTo(cx+s,cy+s); ctx.lineTo(cx-s,cy+s);
+    ctx.closePath(); ctx.fill();
+  });
+}
+
+// ── Main update ──────────────────────────────────────────────────
+function update(){
+  const degree  = parseInt(document.getElementById('sDegree').value);
+  const noiseRaw= parseInt(document.getElementById('sNoise').value);
+  const noise   = noiseRaw/100;
+  const nSamp   = parseInt(document.getElementById('sSamples').value);
+  const ridge   = document.getElementById('cbRidge').checked;
+  const alpha   = ridge ? 10.0 : 0;
+
+  // update displayed values
+  document.getElementById('vDegree').textContent  = degree;
+  document.getElementById('vNoise').textContent   = noise.toFixed(2);
+  document.getElementById('vSamples').textContent = nSamp;
+
+  // suptitle
+  document.getElementById('suptitle').textContent =
+    `Bias–Variance Tradeoff  |  Polynomial degree ${degree}${ridge ? '  |  Ridge L2 (α=10.0)' : ''}`;
+
+  // data
+  const {X,y}     = generateData(nSamp, noise);
+  const {Xtr,ytr,Xte,yte} = trainTestSplit(X,y);
+
+  if(Xtr.length < degree+1){
+    document.getElementById('diagBanner').textContent='Not enough training samples for this degree — reduce degree or increase samples';
+    document.getElementById('diagBanner').style.color='#facc15';
+    return;
+  }
+
+  const Xmat   = Xtr.map(x=>polyFeat(x,degree));
+  const coeffs = ridgeFit(Xmat, ytr, alpha);
+
+  const yhatTr = predict(coeffs, Xtr, degree);
+  const yhatTe = predict(coeffs, Xte, degree);
+  const trainErr = mse(ytr, yhatTr);
+  const testErr  = mse(yte, yhatTe);
+  const noiseFloor = noise*noise;
+
+  const biasProxy = trainErr;
+  const varProxy  = Math.max(0, testErr-trainErr);
+
+  // ── Panel 1: fit ────────────────────────────────────────────
+  drawFit(Xtr,ytr,Xte,yte,coeffs,degree);
+
+  // ── Panel 2: error bars ──────────────────────────────────────
+  const maxY = Math.max(testErr*1.4, 0.3);
+  mkChart('cError','bar',{
+    labels:['Train MSE\n(Bias proxy)','Test MSE\n(Total error)'],
+    datasets:[{
+      data:[trainErr, testErr],
+      backgroundColor:['rgba(55,138,221,0.85)','rgba(216,90,48,0.85)'],
+      borderRadius:3, barPercentage:0.5
+    }]
+  },{
+    ...BASE_OPTS,
+    scales:{
+      x:{...BASE_OPTS.scales.x, ticks:{...BASE_OPTS.scales.x.ticks, maxRotation:0}},
+      y:{
+        ...BASE_OPTS.scales.y, min:0, max:maxY,
+        afterDraw(chart){
+          const c2=chart.ctx, yS=chart.scales.y, xS=chart.scales.x;
+          const yp=yS.getPixelForValue(noiseFloor);
+          c2.save();
+          c2.strokeStyle='#888'; c2.lineWidth=1.2; c2.setLineDash([5,4]);
+          c2.beginPath(); c2.moveTo(xS.left,yp); c2.lineTo(xS.right,yp); c2.stroke();
+          c2.fillStyle='#888'; c2.font='9px monospace'; c2.setLineDash([]);
+          c2.fillText(`Noise floor (${noiseFloor.toFixed(2)})`, xS.left+4, yp-3);
+          c2.restore();
+        }
+      }
+    }
+  });
+
+  // ── Panel 3: pie ─────────────────────────────────────────────
+  mkChart('cPie','pie',{
+    labels:['Bias² (train err)','Variance (test−train)','Noise (irreducible)'],
+    datasets:[{
+      data:[Math.max(biasProxy,0.001), Math.max(varProxy,0.001), Math.max(noiseFloor,0.001)],
+      backgroundColor:['rgba(55,138,221,0.85)','rgba(216,90,48,0.85)','rgba(136,135,128,0.85)'],
+      borderWidth:0
+    }]
+  },{
+    responsive:true, maintainAspectRatio:false, animation:{duration:200},
+    plugins:{
+      legend:{
+        display:true, position:'bottom',
+        labels:{color:'#888', font:{size:9, family:'Courier New'}, boxWidth:10, padding:8}
+      }
+    }
+  });
+
+  // ── Diagnosis ─────────────────────────────────────────────────
+  const gap = testErr - trainErr;
+  let status, dColor;
+  if(degree<=2)       { status='Underfitting (high bias)';    dColor='#D85A30'; }
+  else if(gap>0.15)   { status='Overfitting (high variance)'; dColor='#D85A30'; }
+  else                { status='Well-balanced';                dColor='#39FF14'; }
+
+  const diag = document.getElementById('diagBanner');
+  diag.style.color = dColor;
+  diag.textContent = `Diagnosis: ${status}   |   Train MSE: ${trainErr.toFixed(3)}   Test MSE: ${testErr.toFixed(3)}`;
+}
+
+// ── Wire controls ────────────────────────────────────────────────
+['sDegree','sNoise','sSamples'].forEach(id=>document.getElementById(id).addEventListener('input',update));
+document.getElementById('cbRidge').addEventListener('change',update);
+window.addEventListener('load',()=>setTimeout(update,80));
+window.addEventListener('resize',()=>setTimeout(update,120));
+</script>
+</body>
+</html>
